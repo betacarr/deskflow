@@ -47,7 +47,7 @@ jobs:
           vcpkg install openssl:x64-windows-release --classic
           $ssl = "$env:VCPKG_INSTALLATION_ROOT\installed\x64-windows-release"
           $env:PATH = "$ssl\bin;$env:PATH"
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSKIP_BUILD_TESTS=ON -DBUILD_TESTS=ON "-DOPENSSL_ROOT_DIR=$ssl" "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows-release -DVCPKG_MANIFEST_MODE=OFF -DPACKAGE_VERSION_LABEL=1.27.0-local-mouse
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSKIP_BUILD_TESTS=ON -DBUILD_TESTS=ON "-DOPENSSL_ROOT_DIR=$ssl" "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows-release -DVCPKG_MANIFEST_MODE=OFF '-DPACKAGE_VERSION_LABEL=1.27.0-local-mouse'
           cmake --build build -j 4 --target deskflow deskflow-core deskflow-daemon app_translations MSWindowsHookTests ClipboardTests ClipboardChunksTests ServerTests ServerConfigTests ClientProxyTests KeyMapTests KeyStateTests IKeyStateTests KeySequenceTests
           $env:QT_QPA_PLATFORM = 'offscreen'
           $env:XDG_STATE_HOME = "$env:RUNNER_TEMP\deskflow-test-state"
@@ -58,16 +58,46 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $zip = Get-Item 'dist/*-portable.zip'
+          $zip = Get-Item 'dist/deskflow-1.27.0-local-mouse-win-x64-portable.zip'
           Expand-Archive -LiteralPath $zip.FullName -DestinationPath smoke
           $root = (Get-ChildItem smoke -Filter deskflow.exe -File -Recurse).Directory.FullName
           if (!(Test-Path "$root\settings\Deskflow.conf") -or (Test-Path "$root\deskflow-daemon.exe")) { throw 'Invalid portable layout' }
-          $env:XDG_STATE_HOME = "$env:RUNNER_TEMP\deskflow-smoke-state"
+          $config = Join-Path $root 'settings\Deskflow.conf'
+          if ((Get-Content -Raw -LiteralPath $config).Trim()) { throw 'Expected empty settings' }
+          # Test only the packaged libraries on this disposable runner.
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          $env:QT_PLUGIN_PATH = $null
+          $env:XDG_STATE_HOME = Join-Path $root 'settings'
           $env:DESKFLOW_LOCAL_INJECTED_MOUSE = '1'
           foreach ($name in 'deskflow.exe','deskflow-core.exe') {
             $proc = Start-Process -FilePath "$root\$name" -WorkingDirectory $root -ArgumentList '--version' -WindowStyle Hidden -PassThru
             if (!$proc.WaitForExit(15000) -or $proc.ExitCode -ne 0) { throw "$name --version failed" }
             Write-Output "$name --version passed"
+          }
+          # Start the real GUI with its core and network update checks disabled.
+          # Use an unpacked test copy and leave the original ZIP unchanged.
+          @('[gui]', 'enableUpdateCheck=false', 'startCoreWithGui=false', 'closeToTray=false', 'closeReminder=false') | Set-Content -LiteralPath $config -Encoding ascii
+          foreach ($mode in '0','1') {
+            $job = New-Object System.Diagnostics.ProcessStartInfo
+            $job.FileName = Join-Path $root 'deskflow.exe'
+            $job.WorkingDirectory = $root
+            $job.UseShellExecute = $false
+            $job.EnvironmentVariables['XDG_STATE_HOME'] = Join-Path $root 'settings'
+            $job.EnvironmentVariables['DESKFLOW_LOCAL_INJECTED_MOUSE'] = $mode
+            $gui = [System.Diagnostics.Process]::Start($job)
+            try {
+              if (!$gui.WaitForInputIdle(15000)) { throw 'GUI not idle' }
+              for ($i = 0; $i -lt 60 -and !$gui.HasExited -and !$gui.MainWindowHandle.ToInt64(); ++$i) {
+                Start-Sleep -Milliseconds 200
+                $gui.Refresh()
+              }
+              if ($gui.HasExited -or !$gui.MainWindowHandle.ToInt64() -or !$gui.Responding) { throw 'No responsive GUI' }
+              if (!$gui.CloseMainWindow() -or !$gui.WaitForExit(15000) -or $gui.ExitCode -ne 0) { throw 'GUI did not close cleanly' }
+              Write-Output "Portable GUI opened and closed cleanly with mode $mode"
+            } finally {
+              if (!$gui.HasExited) { $gui.Kill() }
+              $gui.Dispose()
+            }
           }
           Get-FileHash -Algorithm SHA256 $zip.FullName | Format-List
 
@@ -75,7 +105,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows-x64-local-mouse-test
-          path: dist/*-portable.zip
+          path: dist/deskflow-1.27.0-local-mouse-win-x64-portable.zip
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
