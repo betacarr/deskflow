@@ -1,0 +1,81 @@
+# SPDX-FileCopyrightText: (C) 2026 Deskflow Contributors
+# SPDX-License-Identifier: MIT
+
+name: Windows mouse routing tests
+
+on:
+  push:
+    branches: [fix/windows-local-injected-mouse]
+
+permissions:
+  contents: read
+
+jobs:
+  portable:
+    if: github.event.repository.fork
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 32
+          persist-credentials: false
+
+      - name: Verify the release base
+        shell: pwsh
+        run: |
+          git fetch --no-tags --depth=1 https://github.com/deskflow/deskflow.git refs/tags/v1.27.0:refs/tags/v1.27.0
+          if ((git rev-list -n 1 v1.27.0) -ne '081f6478e654a112168879e67a41ce7d7e4ae3af') { throw 'Unexpected tag' }
+          git merge-base --is-ancestor v1.27.0 HEAD
+          if ($LASTEXITCODE) { throw 'Not based on the expected release' }
+
+      - name: Set up Qt
+        uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
+        with:
+          version: '6.11.3'
+          arch: win64_msvc2022_64
+          aqtsource: git+https://github.com/miurahr/aqtinstall.git@16db45a70b5905ad596941b223469bc86a56901e
+
+      - name: Build, test and package without installing
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          & "$vs\Common7\Tools\Launch-VsDevShell.ps1" -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
+          $env:VCPKG_DISABLE_METRICS = '1'
+          vcpkg install openssl:x64-windows-release --classic
+          $ssl = "$env:VCPKG_INSTALLATION_ROOT\installed\x64-windows-release"
+          $env:PATH = "$ssl\bin;$env:PATH"
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSKIP_BUILD_TESTS=ON -DBUILD_TESTS=ON "-DOPENSSL_ROOT_DIR=$ssl" "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows-release -DVCPKG_MANIFEST_MODE=OFF -DPACKAGE_VERSION_LABEL=1.27.0-local-mouse
+          cmake --build build -j 4 --target deskflow deskflow-core deskflow-daemon app_translations MSWindowsHookTests ClipboardTests ClipboardChunksTests ServerTests ServerConfigTests ClientProxyTests KeyMapTests KeyStateTests IKeyStateTests KeySequenceTests
+          $env:QT_QPA_PLATFORM = 'offscreen'
+          $env:XDG_STATE_HOME = "$env:RUNNER_TEMP\deskflow-test-state"
+          ctest --test-dir build/src/unittests -R '^(MSWindowsHookTests|ClipboardTests|ClipboardChunksTests|ServerTests|ServerConfigTests|ClientProxyTests|KeyMapTests|KeyStateTests|IKeyStateTests|KeySequenceTests)$' --no-tests=error --timeout 60 --output-on-failure
+          cpack --config build/CPackConfig.cmake -G ZIP -B dist
+
+      - name: Check portable GUI and core entry points
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip = Get-Item 'dist/*-portable.zip'
+          Expand-Archive -LiteralPath $zip.FullName -DestinationPath smoke
+          $root = (Get-ChildItem smoke -Filter deskflow.exe -File -Recurse).Directory.FullName
+          if (!(Test-Path "$root\settings\Deskflow.conf") -or (Test-Path "$root\deskflow-daemon.exe")) { throw 'Invalid portable layout' }
+          $env:XDG_STATE_HOME = "$env:RUNNER_TEMP\deskflow-smoke-state"
+          $env:DESKFLOW_LOCAL_INJECTED_MOUSE = '1'
+          foreach ($name in 'deskflow.exe','deskflow-core.exe') {
+            $proc = Start-Process -FilePath "$root\$name" -WorkingDirectory $root -ArgumentList '--version' -WindowStyle Hidden -PassThru
+            if (!$proc.WaitForExit(15000) -or $proc.ExitCode -ne 0) { throw "$name --version failed" }
+            Write-Output "$name --version passed"
+          }
+          Get-FileHash -Algorithm SHA256 $zip.FullName | Format-List
+
+      - name: Keep the unsigned portable test build
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-x64-local-mouse-test
+          path: dist/*-portable.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
