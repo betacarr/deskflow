@@ -10,6 +10,8 @@
 #include "base/Log.h"
 #include "deskflow/DisplayException.h"
 
+#include <QByteArray>
+
 #include <cstring>
 #include <mutex>
 
@@ -42,6 +44,7 @@ static std::mutex g_keyStateMutex;
 static DWORD g_hookThread = 0;
 static bool g_fakeServerInput = false;
 static BOOL g_isPrimary = TRUE;
+static bool g_localInjectedMouse = false;
 
 MSWindowsHook::~MSWindowsHook()
 {
@@ -106,6 +109,9 @@ int MSWindowsHook::init(DWORD threadID)
   g_yComputer = 0;
   g_wComputer = 0;
   g_hComputer = 0;
+  // Read once before installing hooks. Some pointing devices also produce
+  // injected records, so preserve existing behaviour unless explicitly enabled.
+  g_localInjectedMouse = qgetenv("DESKFLOW_LOCAL_INJECTED_MOUSE") == "1";
 
   return 1;
 }
@@ -593,25 +599,24 @@ static bool mouseHookHandler(WPARAM wParam, int32_t x, int32_t y, int32_t data)
   return false;
 }
 
+bool MSWindowsHook::handleMouseEvent(WPARAM message, const MSLLHOOKSTRUCT &info)
+{
+  if ((info.flags & LLMHF_INJECTED) && (!g_isPrimary || g_localInjectedMouse)) {
+    // A local move can displace the parked cursor. Update the reference point
+    // without issuing a switch, a relative move, or a warp on the server.
+    if (g_isPrimary && g_mode == kHOOK_RELAY_EVENTS && (message == WM_MOUSEMOVE || message == WM_NCMOUSEMOVE)) {
+      PostThreadMessage(g_threadID, DESKFLOW_MSG_MOUSE_BASELINE, info.pt.x, info.pt.y);
+    }
+    return false;
+  }
+
+  return mouseHookHandler(message, info.pt.x, info.pt.y, static_cast<int16_t>(HIWORD(info.mouseData)));
+}
+
 static LRESULT CALLBACK mouseLLHook(int code, WPARAM wParam, LPARAM lParam)
 {
-  if (code >= 0) {
-    // decode the message
-    MSLLHOOKSTRUCT *info = reinterpret_cast<MSLLHOOKSTRUCT *>(lParam);
-
-    bool const injected = info->flags & LLMHF_INJECTED;
-    if (!g_isPrimary && injected) {
-      return CallNextHookEx(g_mouseLL, code, wParam, lParam);
-    }
-
-    int32_t x = static_cast<int32_t>(info->pt.x);
-    int32_t y = static_cast<int32_t>(info->pt.y);
-    int32_t w = static_cast<int16_t>(HIWORD(info->mouseData));
-
-    // handle the message
-    if (mouseHookHandler(wParam, x, y, w)) {
-      return 1;
-    }
+  if (code >= 0 && MSWindowsHook::handleMouseEvent(wParam, *reinterpret_cast<const MSLLHOOKSTRUCT *>(lParam))) {
+    return 1;
   }
 
   return CallNextHookEx(g_mouseLL, code, wParam, lParam);

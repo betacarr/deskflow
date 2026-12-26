@@ -898,6 +898,12 @@ bool MSWindowsComputer::onPreDispatchPrimary(HWND, UINT message, WPARAM wParam, 
   case DESKFLOW_MSG_MOUSE_MOVE:
     return onMouseMove(static_cast<int32_t>(wParam), static_cast<int32_t>(lParam));
 
+  case DESKFLOW_MSG_MOUSE_BASELINE:
+    if (!m_isOnComputer && !ignore()) {
+      saveMousePosition(static_cast<int32_t>(wParam), static_cast<int32_t>(lParam));
+    }
+    return true;
+
   case DESKFLOW_MSG_MOUSE_WHEEL:
     return onMouseWheel(static_cast<int32_t>(lParam), static_cast<int32_t>(wParam));
 

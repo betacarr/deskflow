@@ -33,6 +33,24 @@ Windows will save to the install dir if settings are loaded from there. If not, 
 
 When using settings from the install dir, the service mode will not be available.
 
+#### Keep software-generated mouse events local on a Windows server
+
+For a desktop-mode server, set `DESKFLOW_LOCAL_INJECTED_MOUSE=1` in the
+environment of the GUI or core before starting it. Only the exact value `1`
+enables this option. It does not write a setting. Exit the GUI and core and
+restart them without the variable to restore the default behaviour.
+
+Windows mouse events marked `LLMHF_INJECTED` then pass down the local hook
+chain. They cannot trigger an edge switch or be forwarded as movement,
+clicks or scrolling to a client. While relaying, Deskflow uses the local
+cursor position as a reference for the next physical movement.
+
+The flag covers all applications using this event category. It may
+include assistive devices, touch input or mouse remapping software. Unmarked
+cursor changes and keyboard input follow the existing rules. This option does
+not switch the active screen back, restore focus, change desktop permissions
+or make simultaneous control of the same cursor safe.
+
 ## Valid GUI Keys
 
 The GUI config file contains several sections.
