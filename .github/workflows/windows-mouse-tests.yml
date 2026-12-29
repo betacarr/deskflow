@@ -5,7 +5,7 @@ name: Windows mouse routing tests
 
 on:
   push:
-    branches: [fix/windows-local-injected-mouse]
+    branches: [fix/independent-local-pointer]
 
 permissions:
   contents: read
@@ -47,7 +47,7 @@ jobs:
           vcpkg install openssl:x64-windows-release --classic
           $ssl = "$env:VCPKG_INSTALLATION_ROOT\installed\x64-windows-release"
           $env:PATH = "$ssl\bin;$env:PATH"
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSKIP_BUILD_TESTS=ON -DBUILD_TESTS=ON "-DOPENSSL_ROOT_DIR=$ssl" "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows-release -DVCPKG_MANIFEST_MODE=OFF '-DPACKAGE_VERSION_LABEL=1.27.0-local-mouse'
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSKIP_BUILD_TESTS=ON -DBUILD_TESTS=ON "-DOPENSSL_ROOT_DIR=$ssl" "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows-release -DVCPKG_MANIFEST_MODE=OFF '-DPACKAGE_VERSION_LABEL=1.27.0-independent-pointer'
           cmake --build build -j 4 --target deskflow deskflow-core deskflow-daemon app_translations MSWindowsHookTests ClipboardTests ClipboardChunksTests ServerTests ServerConfigTests ClientProxyTests KeyMapTests KeyStateTests IKeyStateTests KeySequenceTests
           $env:QT_QPA_PLATFORM = 'offscreen'
           $env:XDG_STATE_HOME = "$env:RUNNER_TEMP\deskflow-test-state"
@@ -58,7 +58,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $zip = Get-Item 'dist/deskflow-1.27.0-local-mouse-win-x64-portable.zip'
+          $zip = Get-Item 'dist/deskflow-1.27.0-independent-pointer-win-x64-portable.zip'
           Expand-Archive -LiteralPath $zip.FullName -DestinationPath smoke
           $root = (Get-ChildItem smoke -Filter deskflow.exe -File -Recurse).Directory.FullName
           if (!(Test-Path "$root\settings\Deskflow.conf") -or (Test-Path "$root\deskflow-daemon.exe")) { throw 'Invalid portable layout' }
@@ -104,8 +104,8 @@ jobs:
       - name: Keep the unsigned portable test build
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: windows-x64-local-mouse-test
-          path: dist/deskflow-1.27.0-local-mouse-win-x64-portable.zip
+          name: windows-x64-independent-pointer-test
+          path: dist/deskflow-1.27.0-independent-pointer-win-x64-portable.zip
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
