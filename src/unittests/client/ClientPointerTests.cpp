@@ -209,8 +209,11 @@ private Q_SLOTS:
   void initTestCase()
   {
     QVERIFY(m_settings.isValid());
-    Settings::setSettingsFile(m_settings.filePath("test.conf"));
-    Settings::setStateFile(m_settings.filePath("test.state"));
+    // Settings performs migrations on first access, including access from
+    // setSettingsFile(). Redirect both roots before creating the singleton.
+    QVERIFY(qputenv("XDG_CONFIG_HOME", m_settings.path().toUtf8()));
+    QVERIFY(qputenv("XDG_STATE_HOME", m_settings.path().toUtf8()));
+    QVERIFY(Settings::settingsFile().startsWith(m_settings.path() + '/'));
     Settings::setValue(Settings::Core::EnableEnterCommand, false);
     Settings::setValue(Settings::Core::EnableExitCommand, false);
   }
