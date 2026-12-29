@@ -12,6 +12,17 @@
 
 namespace deskflow::platform {
 
+// Session-only opt-in. Never expand the set of devices that can send input.
+inline bool preserveMacClientPointer()
+{
+#if defined(Q_OS_MACOS)
+  static const bool enabled = qgetenv("DESKFLOW_MAC_LOCAL_POINTER") == "1";
+  return enabled;
+#else
+  return false;
+#endif
+}
+
 inline bool isWayland()
 {
   return qEnvironmentVariable("XDG_SESSION_TYPE") == QStringLiteral("wayland");

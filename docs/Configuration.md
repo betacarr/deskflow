@@ -51,6 +51,25 @@ cursor changes and keyboard input follow the existing rules. This option does
 not switch the active screen back, restore focus, change desktop permissions
 or make simultaneous control of the same cursor safe.
 
+#### Preserve local pointer input on a macOS client
+
+Set `DESKFLOW_MAC_LOCAL_POINTER=1` in the environment of the desktop GUI
+or core before starting the client. Restart without it to return to the
+usual behaviour. The option has no effect on a macOS server.
+
+The client leaves visibility and initial positioning to macOS and skips
+the secondary event tap. The server still positions the shared pointer on
+entry. Outside an active visit the client discards incoming mouse messages
+and retains no shared position for the next entry. On leave it releases
+only remote buttons still held by this client. Local events are neither
+classified by process nor forwarded to the server.
+
+This does not create a second system pointer. Keep the physical mouse
+parked on the server while using a local application on the client.
+Entering the client again gives the shared pointer control as usual.
+Keyboard routing, clipboard settings, trust checks and system permissions
+are unchanged.
+
 ## Valid GUI Keys
 
 The GUI config file contains several sections.

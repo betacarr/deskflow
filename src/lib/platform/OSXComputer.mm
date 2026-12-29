@@ -17,6 +17,7 @@
 #include "base/TMethodJob.h"
 #include "client/Client.h"
 #include "common/ExitCodes.h"
+#include "common/PlatformInfo.h"
 #include "common/Settings.h"
 #include "deskflow/ClientApp.h"
 #include "deskflow/Clipboard.h"
@@ -87,6 +88,7 @@ OSXComputer::OSXComputer(IEventQueue *events, bool isPrimary, bool enableLangSyn
     : PlatformComputer(events),
       m_isPrimary(isPrimary),
       m_isOnComputer(m_isPrimary),
+      m_preserveLocalPointer(!m_isPrimary && deskflow::platform::preserveMacClientPointer()),
       m_cursorPosValid(false),
       MouseButtonEventMap(NumButtonIDs),
       m_cursorHidden(false),
@@ -505,7 +507,7 @@ void OSXComputer::fakeMouseButton(ButtonID id, bool press)
 {
   // Buttons are indexed from one, but the button down array is indexed from zero
   uint32_t index = mapDeskflowButtonToMac(id) - kButtonLeft;
-  if (index >= NumButtonIDs) {
+  if (index >= NumButtonIDs || (m_preserveLocalPointer && !press && !m_buttonState.test(index))) {
     return;
   }
 
@@ -586,6 +588,13 @@ void OSXComputer::fakeMouseButton(ButtonID id, bool press)
 
 void OSXComputer::fakeMouseMove(int32_t x, int32_t y)
 {
+  if (m_preserveLocalPointer && (!m_isOnComputer || !m_cursorPosValid)) {
+    // Client::enter positions us before enter(). The last remote position
+    // may be stale, even if the server queried our shape while away.
+    int32_t currentX, currentY;
+    getCursorPos(currentX, currentY);
+  }
+
   // synthesize event
   CGPoint pos;
   pos.x = x;
@@ -698,6 +707,15 @@ void OSXComputer::enable()
   m_axTimer = m_events->newTimer(1.0, nullptr);
   m_events->addHandler(EventTypes::Timer, m_axTimer, [this](const auto &) { checkAXPermissions(); });
 
+  if (m_preserveLocalPointer) {
+    // Leave the local cursor alone. The secondary tap only passes events
+    // through, so this mode needs no observation of local input.
+    m_cursorPosValid = false;
+    m_buttonState.reset();
+    LOG_INFO("preserving local pointer on macOS client");
+    return;
+  }
+
   if (m_isPrimary) {
     // FIXME -- start watching jump zones
 
@@ -750,7 +768,9 @@ void OSXComputer::enable()
 
 void OSXComputer::disable()
 {
-  showCursor();
+  if (!m_preserveLocalPointer) {
+    showCursor();
+  }
 
   // FIXME -- stop watching jump zones, stop capturing input
 
@@ -792,7 +812,9 @@ void OSXComputer::disable()
 void OSXComputer::enter()
 {
   m_isOnComputer = true;
-  showCursor();
+  if (!m_preserveLocalPointer) {
+    showCursor();
+  }
 
   if (m_isPrimary) {
     // re-couple the mouse to the cursor, undoing the capture from leave()
@@ -820,7 +842,20 @@ bool OSXComputer::canLeave()
 
 void OSXComputer::leave()
 {
-  hideCursor();
+  if (m_preserveLocalPointer) {
+    // A disconnect can interrupt a drag. Pair only buttons pressed via
+    // this client, before yielding the pointer and invalidating its cache.
+    for (uint16_t index = 0; index < NumButtonIDs; ++index) {
+      if (m_buttonState.test(index)) {
+        fakeMouseButton(mapMacButtonToDeskflow(index + kButtonLeft), false);
+      }
+    }
+    m_cursorPosValid = false;
+    m_clickState = 1;
+    m_lastClickTime = 0;
+  } else {
+    hideCursor();
+  }
 
   if (m_isPrimary) {
     avoidHesitatingCursor();
@@ -1295,6 +1330,11 @@ double OSXComputer::getScrollSpeed() const
 
 void OSXComputer::updateButtons()
 {
+  if (m_preserveLocalPointer) {
+    // Keep the remote drag state separate from local hardware buttons.
+    return;
+  }
+
   uint32_t buttons = GetCurrentButtonState();
 
   m_buttonState.overwrite(buttons);

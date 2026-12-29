@@ -15,6 +15,7 @@
 #include "client/ServerProxy1_7.h"
 #include "client/ServerProxy1_8.h"
 #include "common/NetworkProtocol.h"
+#include "common/PlatformInfo.h"
 #include "common/Settings.h"
 #include "deskflow/Clipboard.h"
 #include "deskflow/Computer.h"
@@ -283,29 +284,46 @@ void Client::keyUp(KeyID id, KeyModifierMask mask, KeyButton button)
   m_computer->keyUp(id, mask, button);
 }
 
+bool Client::acceptsMouseInput() const
+{
+  // Enter positions the pointer directly before Computer::enter(). Only
+  // subsequent mouse messages require ownership, including after reconnect.
+  return !deskflow::platform::preserveMacClientPointer() || m_computer->isOnComputer();
+}
+
 void Client::mouseDown(ButtonID id)
 {
-  m_computer->mouseDown(id);
+  if (acceptsMouseInput()) {
+    m_computer->mouseDown(id);
+  }
 }
 
 void Client::mouseUp(ButtonID id)
 {
-  m_computer->mouseUp(id);
+  if (acceptsMouseInput()) {
+    m_computer->mouseUp(id);
+  }
 }
 
 void Client::mouseMove(int32_t x, int32_t y)
 {
-  m_computer->mouseMove(x, y);
+  if (acceptsMouseInput()) {
+    m_computer->mouseMove(x, y);
+  }
 }
 
 void Client::mouseRelativeMove(int32_t dx, int32_t dy)
 {
-  m_computer->mouseRelativeMove(dx, dy);
+  if (acceptsMouseInput()) {
+    m_computer->mouseRelativeMove(dx, dy);
+  }
 }
 
 void Client::mouseWheel(int32_t xDelta, int32_t yDelta)
 {
-  m_computer->mouseWheel(xDelta, yDelta);
+  if (acceptsMouseInput()) {
+    m_computer->mouseWheel(xDelta, yDelta);
+  }
 }
 
 void Client::screensaver(bool activate)

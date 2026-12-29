@@ -223,6 +223,7 @@ private:
 
   // true if mouse has entered the screen
   bool m_isOnComputer;
+  const bool m_preserveLocalPointer;
 
   // the display
   CGDirectDisplayID m_displayID;
