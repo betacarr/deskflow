@@ -47,6 +47,29 @@ private Q_SLOTS:
     qunsetenv(localMouse);
   }
 
+  void localPointerScope_data()
+  {
+    QTest::addColumn<QByteArray>("setting");
+    QTest::addColumn<bool>("enabled");
+    QTest::newRow("default") << QByteArray() << false;
+    QTest::newRow("disabled") << QByteArray("0") << false;
+    QTest::newRow("invalid") << QByteArray("true") << false;
+    QTest::newRow("enabled") << QByteArray("1") << true;
+  }
+
+  void localPointerScope()
+  {
+    QFETCH(QByteArray, setting);
+    QFETCH(bool, enabled);
+    configure(setting, kHOOK_RELAY_EVENTS);
+    QCOMPARE(MSWindowsHook::canPreserveLocalPointer(true, true, true, L"Default"), enabled);
+    QVERIFY(!MSWindowsHook::canPreserveLocalPointer(false, true, true, L"Default"));
+    QVERIFY(!MSWindowsHook::canPreserveLocalPointer(true, false, true, L"Default"));
+    QVERIFY(!MSWindowsHook::canPreserveLocalPointer(true, true, false, L"Default"));
+    QVERIFY(!MSWindowsHook::canPreserveLocalPointer(true, true, true, L"Other"));
+    QVERIFY(!MSWindowsHook::canPreserveLocalPointer(true, true, true, L""));
+  }
+
   void edge_data()
   {
     QTest::addColumn<QByteArray>("setting");

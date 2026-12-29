@@ -8,6 +8,7 @@
 #pragma once
 
 #include <stdint.h>
+#include <string_view>
 
 #define WIN32_LEAN_AND_MEAN
 #include <Windows.h>
@@ -62,6 +63,9 @@ public:
   void setZone(int32_t x, int32_t y, int32_t w, int32_t h, int32_t jumpZoneSize);
 
   void setMode(EHookMode mode);
+
+  //! Only the normal server desktop with low-level hooks can leave its local cursor unmanaged.
+  static bool canPreserveLocalPointer(bool primary, bool lowLevel, bool keepForeground, std::wstring_view desktop);
 
   //! Route one mouse record. Return true only when the hook should consume it.
   static bool handleMouseEvent(WPARAM message, const MSLLHOOKSTRUCT &info);

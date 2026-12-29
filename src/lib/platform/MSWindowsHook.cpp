@@ -116,6 +116,11 @@ int MSWindowsHook::init(DWORD threadID)
   return 1;
 }
 
+bool MSWindowsHook::canPreserveLocalPointer(bool primary, bool lowLevel, bool keepForeground, std::wstring_view desktop)
+{
+  return g_localInjectedMouse && primary && lowLevel && keepForeground && desktop == L"Default";
+}
+
 int MSWindowsHook::cleanup()
 {
   if (g_processID == GetCurrentProcessId()) {

@@ -533,6 +533,12 @@ void setCursorVisibility(bool visible)
 
 void MSWindowsDesks::deskEnter(Desk *desk)
 {
+  // Pair with what this desk actually did on leave. Options can change
+  // while away, and the thread also calls deskEnter during cleanup.
+  if (desk->m_preserveLocalPointer) {
+    return;
+  }
+
   if (!m_isPrimary) {
     ReleaseCapture();
     if (m_relativeMouseMoves) {
@@ -561,6 +567,17 @@ void MSWindowsDesks::deskEnter(Desk *desk)
 
 void MSWindowsDesks::deskLeave(Desk *desk, HKL keyLayout)
 {
+  // In this mode low-level hooks already relay physical input. Leave the
+  // normal desktop usable without a cursor hider or a foreground handoff.
+  desk->m_preserveLocalPointer = MSWindowsHook::canPreserveLocalPointer(
+      m_isPrimary, m_useHooks && desk->m_lowLevel, m_leaveForegroundOption, desk->m_name
+  );
+  if (desk->m_preserveLocalPointer) {
+    ActivateKeyboardLayout(keyLayout, 0);
+    LOG_DEBUG("preserving local pointer on Windows server");
+    return;
+  }
+
   if (!m_isPrimary && m_relativeMouseMoves) {
     saveRelativeRestorePosition(desk);
   }

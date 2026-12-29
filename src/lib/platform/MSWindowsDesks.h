@@ -186,7 +186,8 @@ private:
     HDESK m_desk;
     HWND m_window;
     HWND m_foregroundWindow;
-    bool m_lowLevel;
+    bool m_lowLevel = false;
+    bool m_preserveLocalPointer = false;
     bool m_hasRelativeRestorePosition = false;
     int32_t m_relativeRestoreX = 0;
     int32_t m_relativeRestoreY = 0;

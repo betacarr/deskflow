@@ -45,6 +45,14 @@ chain. They cannot trigger an edge switch or be forwarded as movement,
 clicks or scrolling to a client. While relaying, Deskflow uses the local
 cursor position as a reference for the next physical movement.
 
+On the default desktop, a server using low-level hooks with "Don't take
+foreground window" enabled also leaves cursor visibility to local
+applications. Deskflow skips the cursor hider and never asks to restore
+a previous foreground window on this path. It does not force a hidden cursor to show.
+Physical input still controls the shared pointer and can recenter the
+server cursor. Park the physical mouse on the client while using a local
+application on the server.
+
 The flag covers all applications using this event category. It may
 include assistive devices, touch input or mouse remapping software. Unmarked
 cursor changes and keyboard input follow the existing rules. This option does
